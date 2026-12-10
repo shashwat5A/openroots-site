@@ -1,4 +1,6 @@
 // POST /api/orders/create  saves the order in Neon and opens a matching Razorpay order.
+// With { channel: 'whatsapp' } it only saves the order (no Razorpay) and returns its order number,
+// so the WhatsApp message carries the same number as the database, the invoice and the emails.
 import { getSql } from '../_lib/db.js';
 import { validateCheckout, shippingFor, newOrderRef, razorpay, razorpayKeys } from '../_lib/shop.js';
 
@@ -6,11 +8,14 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ message: 'Method not allowed.' }); }
-    const { live, keyId, mode } = razorpayKeys();
-    if (!live) return res.status(503).json({ message: 'Online payment isn’t switched on yet.' });
 
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
+    const viaWhatsApp = Boolean(body && body.channel === 'whatsapp');
+
+    const { live, keyId, mode } = razorpayKeys();
+    if (!viaWhatsApp && !live) return res.status(503).json({ message: 'Online payment isn’t switched on yet.' });
+
     const { data, errors } = validateCheckout(body);
     if (Object.keys(errors).length) return res.status(422).json({ message: 'Please check your details.', errors });
 
@@ -32,6 +37,7 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
       const total = subtotal + shipping;
       const orderRef = newOrderRef();
       const shippingAddress = { name: data.customer.name, phone: data.customer.phone, ...data.address };
+      const channel = viaWhatsApp ? 'whatsapp' : 'website';
 
       // Customer, address, order and items saved in one step: all or nothing.
       const [saved] = await sql`
@@ -47,8 +53,8 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
           SELECT id, ${data.address.line1}, ${data.address.line2 || null}, ${data.address.city}, ${data.address.state}, ${data.address.pin} FROM c
           RETURNING id, customer_id
         ), o AS (
-          INSERT INTO orders (order_ref, customer_id, address_id, shipping_address, subtotal_paise, shipping_paise, total_paise)
-          SELECT ${orderRef}, a.customer_id, a.id, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${shipping}, ${total} FROM a
+          INSERT INTO orders (order_ref, customer_id, address_id, shipping_address, subtotal_paise, shipping_paise, total_paise, order_channel)
+          SELECT ${orderRef}, a.customer_id, a.id, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${shipping}, ${total}, ${channel} FROM a
           RETURNING id
         ), i AS (
           INSERT INTO order_items (order_id, product_id, product_name, unit_price_paise, quantity)
@@ -57,6 +63,11 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
           RETURNING order_id
         )
         SELECT o.id FROM o`;
+
+      // WhatsApp order: saved as unpaid ('created'). Mark it paid when the money arrives.
+      if (viaWhatsApp) {
+        return res.status(201).json({ order_ref: orderRef, channel: 'whatsapp', amount: total, currency: 'INR', subtotal, shipping });
+      }
 
       let rzpOrder;
       try {
@@ -79,7 +90,7 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
       });
     } catch (err) {
       console.error('orders/create failed', err);
-      return res.status(500).json({ message: 'We couldn’t start the payment. Please try again in a moment.' });
+      return res.status(500).json({ message: viaWhatsApp ? 'We couldn’t save your order. Please try again in a moment.' : 'We couldn’t start the payment. Please try again in a moment.' });
     }
   };
 }
