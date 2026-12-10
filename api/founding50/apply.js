@@ -31,6 +31,33 @@ export function createHandler(getDb = getSql) {
 
       // Possible spam is still saved (as declined, with a note) so a real person is never lost.
       const spam = spamReason(body);
+      // Only people who've bought from us can apply.
+      const [order] = await sql`SELECT o.status, lower(c.email) AS order_email FROM orders o JOIN customers c ON c.id = o.customer_id
+                                WHERE o.order_ref = ${data.order_number}`;
+      if (!order || !['paid', 'confirmed', 'shipped', 'delivered'].includes(order.status)) {
+        return res.status(422).json({ message: 'Please check the highlighted fields.', errors: { order_number: 'We couldn’t find a paid order with that number. Please check your confirmation email.' } });
+      }
+
+      // Filling the form again updates the same application instead of making a new one.
+      // Found by order number first, then by email.
+      const [byOrder] = await sql`SELECT id, lower(email) AS email FROM founding_applications
+                                  WHERE upper(order_number) = ${data.order_number} ORDER BY root_number NULLS LAST, created_at LIMIT 1`;
+      const [byEmail] = await sql`SELECT id, order_number FROM founding_applications WHERE lower(email) = ${data.email}`;
+      let existing = null;
+      if (byOrder) {
+        // The order number alone isn't proof: the email must be the one on the application, or the one on the order.
+        const sameOwner = !byOrder.email || byOrder.email === data.email || order.order_email === data.email;
+        if (!sameOwner) {
+          return res.status(422).json({ message: 'Please check the highlighted fields.', errors: { order_number: 'This order number has already been used for an application. Use the email you applied with, or the one on the order.' } });
+        }
+        if (byEmail && byEmail.id !== byOrder.id) {
+          return res.status(409).json({ message: 'You already have an application with this email. Please use the same order number as before, or message us and we’ll sort it out.', errors: { email: 'You already have an application with this email.' } });
+        }
+        existing = byOrder.id;
+      } else if (byEmail) {
+        existing = byEmail.id;
+      }
+
       const meta = {
         ip_hash: fingerprint,
         spam_flag: spam || undefined,
@@ -38,6 +65,26 @@ export function createHandler(getDb = getSql) {
         user_agent: String(req.headers['user-agent'] || '').slice(0, 300),
         source: 'the-original-roots',
       };
+
+      if (existing && spam) {
+        // Looks automated: don't let it overwrite a real person's answers.
+        console.warn('founding50/apply: possible spam re-submission ignored', { id: existing, reason: spam });
+        return res.status(200).json({ ok: true, updated: true });
+      }
+      if (existing) {
+        // Their answers are replaced with the new ones. Card number, status and your notes are kept.
+        await sql`
+          UPDATE founding_applications SET
+            first_name = ${data.first_name}, email = ${data.email}, instagram = ${data.instagram || null}, city = ${data.city},
+            teas = ${data.teas}, tea_why = ${data.tea_why}, rooting_for = ${data.rooting_for}, why = ${data.why},
+            order_number = coalesce(order_number, ${data.order_number}),
+            marketing_opt_in = marketing_opt_in OR ${data.marketing_opt_in},
+            meta = meta || ${JSON.stringify({ ...meta, last_resubmitted_at: new Date().toISOString() })}::jsonb
+          WHERE id = ${existing}`;
+        console.log('founding50/apply updated', { id: existing });
+        const [st] = await sql`SELECT places_left, is_full FROM founding50_status`;
+        return res.status(200).json({ ok: true, updated: true, places_left: st?.places_left ?? null, is_full: st?.is_full ?? false });
+      }
 
       await sql`
         INSERT INTO founding_applications
