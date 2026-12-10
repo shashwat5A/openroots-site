@@ -361,12 +361,32 @@
   }
   function whatsappOrder() {
     var o = buildOrder();
-    var lines = ['Hi openroots, I’d like to place an order (' + o.ref + '):', ''];
-    o.items.forEach(function (i) { lines.push('• ' + i.name + ' x ' + i.qty + ' = ' + inr(i.qty * i.price)); });
-    lines.push('', 'Subtotal: ' + inr(o.subtotal), 'Delivery: ' + (o.shipping ? inr(o.shipping) : 'Free'), 'Total: ' + inr(o.total), '',
-      'Deliver to:', o.customer.name, o.address.line1 + (o.address.line2 ? ', ' + o.address.line2 : ''), o.address.city + ', ' + o.address.state + ' ' + o.address.pin,
-      'Phone: +91 ' + o.customer.phone, 'Email: ' + o.customer.email);
-    window.open('https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(lines.join('\n')), '_blank', 'noopener');
+    // Open the WhatsApp tab straight away (browsers block tabs opened after a delay), then fill it in.
+    var win = window.open('', '_blank');
+    function send(ref) {
+      var lines = ['Hi openroots, I’d like to place an order' + (ref ? ' (' + ref + ')' : '') + ':', ''];
+      o.items.forEach(function (i) { lines.push('• ' + i.name + ' x ' + i.qty + ' = ' + inr(i.qty * i.price)); });
+      lines.push('', 'Subtotal: ' + inr(o.subtotal), 'Delivery: ' + (o.shipping ? inr(o.shipping) : 'Free'), 'Total: ' + inr(o.total), '',
+        'Deliver to:', o.customer.name, o.address.line1 + (o.address.line2 ? ', ' + o.address.line2 : ''), o.address.city + ', ' + o.address.state + ' ' + o.address.pin,
+        'Phone: +91 ' + o.customer.phone, 'Email: ' + o.customer.email);
+      var url = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(lines.join('\n'));
+      if (win && !win.closed) { try { win.opener = null; } catch (e) {} win.location.href = url; }
+      else window.location.href = url;
+    }
+    // Save the order first, so the number in the message is the one in our system.
+    var payload = { channel: 'whatsapp', items: o.items.map(function (i) { return { id: i.id, qty: i.qty }; }), customer: o.customer, address: o.address };
+    post('/api/orders/create', payload).then(function (ord) {
+      if (ord.__status === 201 && ord.order_ref) { send(ord.order_ref); return; }
+      if (ord.__status === 422 && ord.errors) {
+        var fieldErr = ['name', 'phone', 'email', 'line1', 'line2', 'city', 'state', 'pin'].filter(function (k) { return ord.errors[k]; });
+        if (fieldErr.length) {
+          if (win) win.close();
+          go('details'); setTimeout(function () { fieldErr.forEach(function (k) { if (document.getElementById('f-' + k)) check(k, true); }); }, 50);
+          return;
+        }
+      }
+      send(''); // couldn't save: still let them message us, just without a number
+    }).catch(function () { send(''); });
   }
   // ---- Razorpay payment ----
   var payCfg, payCfgPromise = null, paying = false, payError = '', lastOrder = null;
