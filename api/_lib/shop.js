@@ -5,7 +5,7 @@ import { sendWhatsAppConfirmation } from './whatsapp.js';
 import { issueInvoice, invoiceUrl } from './invoice.js';
 
 export const FREE_SHIPPING_FROM_PAISE = 59900; // free delivery from ₹599 (keep in sync with cart.js)
-export const SHIPPING_FEE_PAISE = 4900;        // ₹49 below that
+export const SHIPPING_FEE_PAISE = 8500;        // ₹49 below that
 export const MAX_QTY = 10;
 
 export const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
