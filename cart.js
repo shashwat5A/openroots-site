@@ -3,7 +3,7 @@
   // ---- Settings: edit prices and delivery here ----
   var PRICES = { 'anti-stress': 399, 'deep-sleep': 399, 'happy-gut': 399, 'heart-care': 399, 'skin-glow': 399, 'stay-immune': 399 }; // placeholder prices in rupees
   var FREE_SHIPPING_FROM = 599;   // free delivery at or above this subtotal
-  var SHIPPING_FEE = 49;          // delivery fee below the threshold
+  var SHIPPING_FEE = 85;          // delivery fee below the threshold
   var MAX_QTY = 10;
   // Online payment switches on automatically once Razorpay keys are added in Vercel (see /api/orders/config).
   var WA_NUMBER = '917889543491';
