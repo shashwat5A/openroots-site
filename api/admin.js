@@ -4,13 +4,15 @@
 //   GET  recent                        latest paid orders, with invoice links
 //   POST mark-paid   { order_ref, method: cash|upi|card|bank, reference }
 //   POST cancel      { order_ref }
+//   POST check-coupon { coupon, items, customer:{email?,phone?} }   returns the discount
 //   POST new-order   { customer:{name,phone,email?}, address:{line1?,line2?,city?,state,pin?}, items:[{id,qty}],
-//                      delivery_paise, paid: true|false, method, reference }
+//                      delivery_paise, coupon?, paid: true|false, method, reference }
 import { timingSafeEqual } from 'node:crypto';
 import { getSql } from './_lib/db.js';
 import { newOrderRef } from './_lib/shop.js';
 import { issueInvoice, invoiceUrl } from './_lib/invoice.js';
 import { sendOrderConfirmation } from './_lib/notify.js';
+import { checkCoupon, normaliseCode } from './_lib/coupons.js';
 
 const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
 const METHODS = { cash: 'Cash', upi: 'upi', card: 'card', bank: 'Bank transfer' };   // as shown on the invoice
@@ -35,6 +37,7 @@ async function orderSummary(sql, where) {
     order_ref: r.order_ref, status: r.status, channel: r.order_channel, created_at: r.created_at, paid_at: r.paid_at,
     name: r.name, phone: r.phone, email: r.email, address: r.shipping_address,
     subtotal: Number(r.subtotal_paise), shipping: Number(r.shipping_paise), total: Number(r.total_paise),
+    discount: Number(r.discount_paise || 0), coupon: r.coupon_code || null,
     items: items.filter((i) => i.order_id === r.id).map((i) => ({ name: i.product_name, qty: Number(i.quantity), price: Number(i.unit_price_paise) })),
     invoice_number: r.invoice_number || null,
     invoice_url: PAID.includes(r.status) ? invoiceUrl(r.order_ref) : null,
@@ -109,6 +112,17 @@ export function createHandler(getDb = getSql) {
         return done.length ? res.status(200).json({ ok: true }) : res.status(409).json({ message: 'Only unpaid orders can be cancelled.' });
       }
 
+      if (action === 'check-coupon') {
+        const qty = new Map();
+        for (const it of Array.isArray(b.items) ? b.items : []) { const q = Number(it && it.qty); if (it && typeof it.id === 'string' && Number.isInteger(q) && q > 0) qty.set(it.id, (qty.get(it.id) || 0) + q); }
+        if (!qty.size) return res.status(422).json({ message: 'Add teas first.', errors: { coupon: 'Add teas first.' } });
+        const ps = await sql`SELECT id, price_paise FROM products WHERE active AND id = ANY(${[...qty.keys()]})`;
+        const subtotal = ps.reduce((s, p) => s + Number(p.price_paise) * qty.get(p.id), 0);
+        const c = b.customer || {};
+        const r = await checkCoupon(sql, { code: b.coupon, email: c.email, phone: c.phone, subtotal });
+        return r.ok ? res.status(200).json({ coupon: r.code, discount: r.discount }) : res.status(422).json({ message: r.error, errors: { coupon: r.error } });
+      }
+
       if (action === 'new-order') {
         const c = b.customer || {}, a = b.address || {};
         const name = str(c.name, 80), phone = str(c.phone, 16).replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, ''), email = str(c.email, 120).toLowerCase();
@@ -133,7 +147,13 @@ export function createHandler(getDb = getSql) {
         if (products.length !== qty.size) return res.status(422).json({ message: 'One of the teas isn’t available.', errors: { items: 'One of the teas isn’t available.' } });
         const lines = products.map((p) => ({ product_id: p.id, product_name: p.name, unit_price: Number(p.price_paise), qty: qty.get(p.id) }));
         const subtotal = lines.reduce((s, l) => s + l.unit_price * l.qty, 0);
-        const total = subtotal + delivery;
+        let discount = 0, appliedCode = null;
+        if (normaliseCode(b.coupon)) {
+          const cr = await checkCoupon(sql, { code: b.coupon, email, phone, subtotal });
+          if (!cr.ok) return res.status(422).json({ message: cr.error, errors: { coupon: cr.error } });
+          discount = cr.discount; appliedCode = cr.code;
+        }
+        const total = subtotal - discount + delivery;
         const ref = newOrderRef();
         const shippingAddress = { name, phone, line1: addr.line1, line2: addr.line2, city: addr.city, state: addr.state, pin: addr.pin };
 
@@ -148,8 +168,8 @@ export function createHandler(getDb = getSql) {
         }
         const [o] = await sql`
           WITH o AS (
-            INSERT INTO orders (order_ref, customer_id, shipping_address, subtotal_paise, shipping_paise, total_paise, order_channel, notes)
-            VALUES (${ref}, ${cust.id}, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${delivery}, ${total}, 'manual',
+            INSERT INTO orders (order_ref, customer_id, shipping_address, subtotal_paise, shipping_paise, total_paise, order_channel, discount_paise, coupon_code, notes)
+            VALUES (${ref}, ${cust.id}, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${delivery}, ${total}, 'manual', ${discount}, ${appliedCode},
                     ${JSON.stringify({ entered_on: 'orders-desk' })}::jsonb)
             RETURNING id
           ), i AS (
