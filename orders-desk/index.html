@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Orders desk | openroots</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2E3D28">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--forest:#2E3D28;--deep:#223019;--cream:#F2E9D8;--card:#FBF7EF;--sand:#F4EEDF;--gold:#C9A24B;--soft:#6B6153;--muted:#9A8F80;--line:rgba(46,61,40,.14);--bad:#B4432D;--ok:#2F5A2A;--wa:#1F9D57}
+*{box-sizing:border-box}html,body{margin:0;background:var(--cream);color:var(--forest);font-family:"Figtree",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--forest);color:var(--cream);padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));position:sticky;top:0;z-index:5}
+.hin{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:22px;letter-spacing:-.04em}.brand span{color:var(--gold);font-family:"Figtree",sans-serif;font-size:13px;font-weight:700;letter-spacing:.08em;margin-left:6px}
+.tabs{max-width:720px;margin:12px auto 0;display:flex;gap:6px;background:rgba(242,233,216,.12);border-radius:999px;padding:4px}
+.tabs button{flex:1;border:none;background:none;color:var(--cream);font:700 14px "Figtree",sans-serif;padding:9px 6px;border-radius:999px;cursor:pointer}
+.tabs button.on{background:var(--cream);color:var(--forest)}
+.tabs .n{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--gold);color:var(--deep);font-size:12px;margin-left:4px}
+main{max-width:720px;margin:0 auto;padding:18px 16px 80px}
+h2{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:24px;margin:4px 0 4px;letter-spacing:-.02em}
+.sub{color:var(--soft);font-size:14px;line-height:1.5;margin:0 0 14px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 8px 30px -24px rgba(46,61,40,.5)}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ref{font-weight:800;letter-spacing:.05em}.amt{font-weight:800;font-size:18px}
+.meta{font-size:13px;color:var(--muted);margin:2px 0 8px}
+.items{font-size:14px;color:var(--soft);line-height:1.5;margin-bottom:10px}
+.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--sand);color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--forest);background:#fff;color:var(--forest);font:700 14px "Figtree",sans-serif;cursor:pointer;text-decoration:none}
+.b.p{background:var(--forest);color:var(--cream)}.b.g{background:var(--gold);border-color:var(--gold);color:var(--deep)}.b.w{background:var(--wa);border-color:var(--wa);color:#fff}.b.x{border-color:transparent;color:var(--bad);background:none}
+.b[disabled]{opacity:.55}.b.full{width:100%;height:50px;font-size:16px}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+label{display:block;font-size:13px;font-weight:700;margin:0 0 5px}label span{font-weight:500;color:var(--muted)}
+input,select{width:100%;height:46px;border:1.5px solid rgba(46,61,40,.18);border-radius:12px;padding:0 12px;font:500 16px "Figtree",sans-serif;color:var(--forest);background:#fff;outline:none}
+input:focus,select:focus{border-color:var(--forest)}
+.f{margin-bottom:12px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1.5px solid rgba(46,61,40,.2);background:#fff;border-radius:999px;padding:8px 14px;font:700 14px "Figtree",sans-serif;color:var(--forest);cursor:pointer}
+.chip.on{background:var(--forest);color:var(--cream);border-color:var(--forest)}
+.tea{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tea:last-child{border-bottom:none}.tea small{display:block;color:var(--muted);font-size:12px}
+.step{display:flex;align-items:center;gap:6px}.step button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--forest);background:#fff;font:700 18px sans-serif;color:var(--forest);cursor:pointer}
+.step b{min-width:22px;text-align:center}
+.sum{display:flex;justify-content:space-between;font-size:15px;padding:4px 0}.sum.t{font-weight:800;font-size:18px;border-top:2px solid var(--forest);margin-top:6px;padding-top:8px}
+.err{color:var(--bad);font-size:13px;font-weight:600;margin-top:4px}
+.alert{background:#FFF1EC;color:var(--bad);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.okbox{background:#E7F0E2;color:var(--ok);border-radius:14px;padding:14px;margin-bottom:12px}
+.okbox h3{margin:0 0 4px;font-size:17px}
+.empty{color:var(--soft);background:#fff;border:1px dashed rgba(46,61,40,.25);border-radius:14px;padding:16px;font-size:14px}
+.gate{max-width:380px;margin:40px auto}
+@media(max-width:480px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="hin"><div class="brand">openroots<span>ORDERS DESK</span></div><button class="b" id="lock" style="height:34px;background:none;color:var(--cream);border-color:rgba(242,233,216,.4)" hidden>Lock</button></div>
+<nav class="tabs" id="tabs" hidden><button data-tab="waiting" class="on">Waiting<span class="n" id="n-wait">0</span></button><button data-tab="new">New order</button><button data-tab="recent">Paid</button></nav></header>
+<main id="app"></main>
+<script>
+(function () {
+  var app = document.getElementById('app'), tabsEl = document.getElementById('tabs');
+  var KEYNAME = 'or-admin-key', key = '';
+  try { key = localStorage.getItem(KEYNAME) || ''; } catch (e) {}
+  var tab = 'waiting', products = [], site = 'https://openroots.in', pending = [], recent = [], open = {}, flash = null;
+  var STATES = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
+  var METHOD_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer' };
+  var form = freshForm();
+  function freshForm() { return { name: '', phone: '', email: '', line1: '', line2: '', city: 'New Delhi', state: 'Delhi', pin: '', delivery: '0', qty: {}, paid: true, method: 'cash', reference: '', errors: {}, busy: false }; }
+ 
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function inr(p) { var n = p / 100; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function when(d) { return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); }
+  function first(n) { return String(n || '').split(' ')[0]; }
+  function wa(phone, text) { return 'https://wa.me/91' + String(phone || '').replace(/\D/g, '').slice(-10) + '?text=' + encodeURIComponent(text); }
+  function invoiceMsg(o) { return 'Hi ' + first(o.name) + ', thank you for your openroots order ' + o.order_ref + '! 🌿\nHere’s your GST invoice: ' + o.invoice_url + '\n\nWith love, team openroots'; }
+  function payMsg(o) { return 'Hi ' + first(o.name) + ', thank you for your openroots order ' + o.order_ref + ' (' + inr(o.total) + ').\nYou can pay securely here: ' + o.pay_link + '\n\nOr pay cash on delivery, whichever is easier. 🌿'; }
+  function api(action, body) {
+    var opt = { headers: { 'X-Admin-Key': key, Accept: 'application/json' } };
+    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    return fetch('/api/admin?action=' + action, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__status = r.status; return j; }); })
+      .catch(function () { return { __status: 0, message: 'No connection. Check the internet and try again.' }; });
+  }
+ 
+  // ---------- key gate ----------
+  function gate(msg) {
+    tabsEl.hidden = true; document.getElementById('lock').hidden = true;
+    app.innerHTML = '<div class="gate card"><h2>Orders desk</h2><p class="sub">Enter the admin key to continue. It’s saved on this phone, so you only do this once.</p>' +
+      (msg ? '<div class="alert">' + esc(msg) + '</div>' : '') +
+      '<form id="gf"><div class="f"><label for="k">Admin key</label><input id="k" type="password" autocomplete="current-password"></div><button class="b p full" type="submit">Open</button></form></div>';
+    document.getElementById('gf').addEventListener('submit', function (e) { e.preventDefault(); key = document.getElementById('k').value.trim(); start(); });
+  }
+  function start() {
+    api('products').then(function (r) {
+      if (r.__status === 401) { gate(key ? 'That key didn’t work.' : ''); return; }
+      if (r.__status !== 200) { gate(r.message || 'Couldn’t connect.'); return; }
+      try { localStorage.setItem(KEYNAME, key); } catch (e) {}
+      products = r.products; site = r.site || site;
+      tabsEl.hidden = false; document.getElementById('lock').hidden = false;
+      refresh();
+    });
+  }
+  function refresh() {
+    Promise.all([api('pending'), api('recent')]).then(function (r) {
+      pending = r[0].orders || []; recent = r[1].orders || [];
+      document.getElementById('n-wait').textContent = pending.length;
+      render();
+    });
+  }
+ 
+  // ---------- views ----------
+  function itemsText(o) { return o.items.map(function (i) { return esc(i.name) + ' × ' + i.qty; }).join(', '); }
+  function flashHTML() {
+    if (!flash) return '';
+    var o = flash;
+    return '<div class="okbox"><h3>' + (o.unpaid ? 'Order saved: ' + esc(o.order_ref) : 'Paid ✓ ' + esc(o.order_ref) + (o.invoice_number ? ' · Invoice ' + esc(o.invoice_number) : '')) + '</h3>' +
+      '<div style="font-size:14px;margin-bottom:10px">' + (o.unpaid ? 'Send them the pay link, or mark it paid later from Waiting.' : (o.emailed ? 'Invoice emailed to the customer. ' : 'No email on file, so send the invoice on WhatsApp. ')) + '</div>' +
+      '<div class="btns">' + (o.unpaid ? '<a class="b w" target="_blank" rel="noopener" href="' + esc(wa(o.phone, payMsg(o))) + '">Send pay link on WhatsApp</a>'
+        : '<a class="b w" target="_blank" rel="noopener" href="' + esc(wa(o.phone, invoiceMsg(o))) + '">Send invoice on WhatsApp</a><a class="b" target="_blank" rel="noopener" href="' + esc(o.invoice_url) + '">Open invoice</a>') +
+      '<button class="b x" data-act="dismiss">Close</button></div></div>';
+  }
+  function waitingView() {
+    if (!pending.length) return '<h2>Waiting for payment</h2><p class="sub">WhatsApp orders and unpaid desk orders show up here.</p>' + flashHTML() + '<div class="empty">Nothing waiting. 🎉</div>';
+    return '<h2>Waiting for payment</h2><p class="sub">When the money arrives (cash or UPI), tap <b>Mark paid</b>. The invoice is made and emailed automatically.</p>' + flashHTML() +
+      pending.map(function (o) {
+        var st = open[o.order_ref] || {};
+        return '<div class="card"><div class="top"><span class="ref">' + esc(o.order_ref) + '</span><span class="amt">' + inr(o.total) + '</span></div>' +
+          '<div class="meta"><span class="pill">' + esc(o.channel) + '</span> · ' + esc(when(o.created_at)) + '</div>' +
+          '<div class="items"><b>' + esc(o.name) + '</b> · +91 ' + esc(o.phone) + '<br>' + itemsText(o) + (o.shipping ? ' · delivery ' + inr(o.shipping) : '') + '</div>' +
+          (st.open ? payBox(o, st) :
+          '<div class="btns"><button class="b p" data-act="open" data-ref="' + o.order_ref + '">Mark paid</button>' +
+          '<a class="b w" target="_blank" rel="noopener" href="' + esc(wa(o.phone, payMsg(o))) + '">Send pay link</a>' +
+          '<button class="b x" data-act="cancel" data-ref="' + o.order_ref + '">Cancel</button></div>') + '</div>';
+      }).join('');
+  }
+  function payBox(o, st) {
+    var m = st.method || 'cash';
+    return '<div class="box"><label>How did they pay?</label><div class="chips">' + Object.keys(METHOD_LABEL).map(function (k) {
+      return '<button class="chip' + (m === k ? ' on' : '') + '" data-act="method" data-ref="' + o.order_ref + '" data-m="' + k + '">' + METHOD_LABEL[k] + '</button>'; }).join('') + '</div>' +
+      '<div class="f"><label for="r-' + o.order_ref + '">Reference <span>(UPI transaction ID, or a note; optional)</span></label><input id="r-' + o.order_ref + '" value="' + esc(st.reference || '') + '"></div>' +
+      (st.err ? '<div class="alert">' + esc(st.err) + '</div>' : '') +
+      '<div class="btns"><button class="b p" data-act="confirm" data-ref="' + o.order_ref + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Saving…' : 'Confirm ' + inr(o.total) + ' received') + '</button>' +
+      '<button class="b x" data-act="close" data-ref="' + o.order_ref + '">Back</button></div></div>';
+  }
+  function newView() {
+    var f = form, e = f.errors;
+    var sub = products.reduce(function (s, p) { return s + (f.qty[p.id] || 0) * p.price; }, 0);
+    var del = Math.round((parseFloat(f.delivery) || 0) * 100);
+    function fld(id, lab, attrs) { return '<div class="f"><label for="n-' + id + '">' + lab + '</label><input id="n-' + id + '" data-f="' + id + '" value="' + esc(f[id]) + '" ' + (attrs || '') + '>' + (e[id] ? '<div class="err">' + esc(e[id]) + '</div>' : '') + '</div>'; }
+    return '<h2>New order</h2><p class="sub">For orders taken in person or on a call. It goes into the system like a website order, with a proper GST invoice.</p>' + flashHTML() +
+      '<div class="card"><label>Teas</label>' + products.map(function (p) {
+        var q = f.qty[p.id] || 0;
+        return '<div class="tea"><span><b>' + esc(p.name) + '</b><small>' + inr(p.price) + '</small></span><span class="step"><button data-act="dec" data-id="' + p.id + '" aria-label="Remove one ' + esc(p.name) + '">−</button><b>' + q + '</b><button data-act="inc" data-id="' + p.id + '" aria-label="Add one ' + esc(p.name) + '">+</button></span></div>'; }).join('') +
+        (e.items ? '<div class="err">' + esc(e.items) + '</div>' : '') + '</div>' +
+      '<div class="card"><label>Customer</label>' + fld('name', 'Name', 'autocomplete="off"') +
+        '<div class="two">' + fld('phone', 'Mobile number', 'inputmode="numeric" maxlength="14" placeholder="10 digits"') + fld('email', 'Email <span>(optional, for the emailed invoice)</span>', 'inputmode="email" autocapitalize="off"') + '</div></div>' +
+      '<div class="card"><label>Delivery</label><div class="chips">' + [['0', 'Hand delivery / pickup (free)'], ['49', '₹49'], ['85', '₹85']].map(function (d) {
+        return '<button class="chip' + (f.delivery === d[0] ? ' on' : '') + '" data-act="delivery" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>' +
+        fld('delivery', 'Delivery charge in ₹ <span>(incl. GST; type any amount)</span>', 'inputmode="decimal"') +
+        fld('line1', 'Address <span>(optional)</span>', '') + '<div class="two">' + fld('city', 'City', '') + '<div class="f"><label for="n-state">State <span>(for GST)</span></label><select id="n-state" data-f="state">' +
+        STATES.map(function (s) { return '<option' + (s === f.state ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div></div>' + fld('pin', 'PIN code <span>(optional)</span>', 'inputmode="numeric" maxlength="6"') + '</div>' +
+      '<div class="card"><label>Payment</label><div class="chips"><button class="chip' + (f.paid ? ' on' : '') + '" data-act="paid" data-v="1">Paid now</button><button class="chip' + (!f.paid ? ' on' : '') + '" data-act="paid" data-v="0">Not paid yet</button></div>' +
+        (f.paid ? '<div class="chips">' + Object.keys(METHOD_LABEL).map(function (k) { return '<button class="chip' + (f.method === k ? ' on' : '') + '" data-act="fmethod" data-m="' + k + '">' + METHOD_LABEL[k] + '</button>'; }).join('') + '</div>' + fld('reference', 'Reference <span>(optional)</span>', '') : '<p class="sub" style="margin:0">You’ll get a pay link to send them, and it waits under <b>Waiting</b> until paid.</p>') +
+        '<div class="sum"><span>Teas</span><span>' + inr(sub) + '</span></div><div class="sum"><span>Delivery</span><span id="s-del">' + (del ? inr(del) : 'Free') + '</span></div><div class="sum t"><span>Total</span><span id="s-tot">' + inr(sub + del) + '</span></div>' +
+        (f.err ? '<div class="alert" style="margin-top:10px">' + esc(f.err) + '</div>' : '') +
+        '<button class="b p full" style="margin-top:12px" data-act="save"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving…' : f.paid ? 'Save, make invoice' : 'Save order') + '</button></div>';
+  }
+  function recentView() {
+    return '<h2>Paid orders</h2><p class="sub">The latest 30, from every channel. Resend an invoice on WhatsApp any time.</p>' + flashHTML() +
+      (recent.length ? recent.map(function (o) {
+        return '<div class="card"><div class="top"><span class="ref">' + esc(o.order_ref) + '</span><span class="amt">' + inr(o.total) + '</span></div>' +
+          '<div class="meta"><span class="pill">' + esc(o.channel || 'website') + '</span> · ' + esc(when(o.paid_at || o.created_at)) + (o.invoice_number ? ' · ' + esc(o.invoice_number) : '') + '</div>' +
+          '<div class="items"><b>' + esc(o.name) + '</b> · +91 ' + esc(o.phone) + '<br>' + itemsText(o) + '</div>' +
+          '<div class="btns"><a class="b w" target="_blank" rel="noopener" href="' + esc(wa(o.phone, invoiceMsg(o))) + '">Send invoice</a><a class="b" target="_blank" rel="noopener" href="' + esc(o.invoice_url) + '">Open invoice</a></div></div>';
+      }).join('') : '<div class="empty">No paid orders yet.</div>');
+  }
+  function render() {
+    Array.prototype.forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    app.innerHTML = tab === 'waiting' ? waitingView() : tab === 'new' ? newView() : recentView();
+  }
+ 
+  // ---------- actions ----------
+  tabsEl.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); flash = null; render(); if (tab !== 'new') refresh(); });
+  document.getElementById('lock').addEventListener('click', function () { try { localStorage.removeItem(KEYNAME); } catch (e) {} key = ''; gate(''); });
+  app.addEventListener('input', function (e) { var k = e.target.getAttribute('data-f'); if (k) { form[k] = e.target.value; if (k === 'delivery') updateTotals(); } });
+  function updateTotals() {
+    var sub = products.reduce(function (s, p) { return s + (form.qty[p.id] || 0) * p.price; }, 0), del = Math.round((parseFloat(form.delivery) || 0) * 100);
+    var d = document.getElementById('s-del'), t = document.getElementById('s-tot');
+    if (d) d.textContent = del ? inr(del) : 'Free'; if (t) t.textContent = inr(sub + del);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="delivery"]'), function (c) { c.classList.toggle('on', c.getAttribute('data-v') === form.delivery); });
+  }
+  app.addEventListener('change', function (e) { var k = e.target.getAttribute('data-f'); if (k) form[k] = e.target.value; });
+  app.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-act]'); if (!t) return;
+    var act = t.getAttribute('data-act'), ref = t.getAttribute('data-ref');
+    if (act === 'dismiss') { flash = null; render(); return; }
+    if (act === 'open') { open[ref] = { open: true, method: 'cash' }; render(); return; }
+    if (act === 'close') { delete open[ref]; render(); return; }
+    if (act === 'method') { var r = document.getElementById('r-' + ref); open[ref].reference = r ? r.value : ''; open[ref].method = t.getAttribute('data-m'); render(); return; }
+    if (act === 'confirm') {
+      var st = open[ref], inp = document.getElementById('r-' + ref); st.reference = inp ? inp.value : ''; st.busy = true; st.err = ''; render();
+      api('mark-paid', { order_ref: ref, method: st.method, reference: st.reference }).then(function (r) {
+        if (r.__status !== 200) { st.busy = false; st.err = r.message || 'Couldn’t save.'; render(); return; }
+        var o = pending.filter(function (x) { return x.order_ref === ref; })[0] || {};
+        flash = { order_ref: ref, invoice_url: r.invoice_url, invoice_number: r.invoice_number, emailed: r.emailed, phone: o.phone, name: o.name };
+        delete open[ref]; refresh(); window.scrollTo(0, 0);
+      });
+      return;
+    }
+    if (act === 'cancel') {
+      if (!window.confirm('Cancel order ' + ref + '? Only do this if the customer isn’t going ahead.')) return;
+      api('cancel', { order_ref: ref }).then(function () { refresh(); });
+      return;
+    }
+    if (act === 'inc' || act === 'dec') { var id = t.getAttribute('data-id'); form.qty[id] = Math.max(0, (form.qty[id] || 0) + (act === 'inc' ? 1 : -1)); render(); return; }
+    if (act === 'delivery') { form.delivery = t.getAttribute('data-v'); render(); return; }
+    if (act === 'paid') { form.paid = t.getAttribute('data-v') === '1'; render(); return; }
+    if (act === 'fmethod') { form.method = t.getAttribute('data-m'); render(); return; }
+    if (act === 'save') {
+      var f = form; f.busy = true; f.err = ''; f.errors = {}; render();
+      var items = Object.keys(f.qty).filter(function (k) { return f.qty[k] > 0; }).map(function (k) { return { id: k, qty: f.qty[k] }; });
+      api('new-order', { customer: { name: f.name, phone: f.phone, email: f.email }, address: { line1: f.line1, line2: f.line2, city: f.city, state: f.state, pin: f.pin },
+        items: items, delivery_paise: Math.round((parseFloat(f.delivery) || 0) * 100), paid: f.paid, method: f.method, reference: f.reference }).then(function (r) {
+        if (r.__status !== 201) { f.busy = false; f.errors = r.errors || {}; f.err = r.message || 'Couldn’t save.'; render(); return; }
+        flash = { order_ref: r.order_ref, invoice_url: r.invoice_url, invoice_number: r.invoice_number, emailed: r.emailed, phone: r.phone, name: r.name, unpaid: r.unpaid, pay_link: r.pay_link, total: r.total };
+        form = freshForm(); render(); window.scrollTo(0, 0); refresh();
+      });
+    }
+  });
+ 
+  if (key) start(); else gate('');
+})();
+</script>
+</body>
+</html>
+ 
