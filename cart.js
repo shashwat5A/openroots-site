@@ -3,7 +3,7 @@
   // ---- Settings: edit prices and delivery here ----
   var PRICES = { 'anti-stress': 399, 'deep-sleep': 399, 'happy-gut': 399, 'heart-care': 399, 'skin-glow': 399, 'stay-immune': 399 }; // placeholder prices in rupees
   var FREE_SHIPPING_FROM = 599;   // free delivery at or above this subtotal
-  var SHIPPING_FEE = 85;          // delivery fee below the threshold
+  var SHIPPING_FEE = 49;          // delivery fee below the threshold
   var MAX_QTY = 10;
   // Online payment switches on automatically once Razorpay keys are added in Vercel (see /api/orders/config).
   var WA_NUMBER = '917889543491';
@@ -79,7 +79,7 @@
   });
 
   function esc(x) { return String(x).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
-  function inr(n) { return '₹' + Number(n).toLocaleString('en-IN'); }
+  function inr(n) { n = Math.round(Number(n) * 100) / 100; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
   var mem = {};
   function store() { try { var ls = window.localStorage; ls.getItem('x'); return ls; } catch (e) { return null; } }
   function load(k, d) { try { var ls = store(); var raw = ls ? ls.getItem(k) : mem[k]; var v = raw ? JSON.parse(raw) : null; return v && typeof v === 'object' ? v : d; } catch (e) { return d; } }
@@ -88,17 +88,20 @@
   var cart = load(KEY, {});
   Object.keys(cart).forEach(function (k) { if (!PRICES[k] || !(cart[k] > 0)) delete cart[k]; else cart[k] = Math.min(MAX_QTY, Math.floor(cart[k])); });
   var details = load(DKEY, {});
+  var coupon = null, couponErr = '', couponBusy = false;   // coupon = { code, discount (₹) } once the server accepts it
 
   function count() { return Object.keys(cart).reduce(function (a, k) { return a + cart[k]; }, 0); }
   function subtotal() { return Object.keys(cart).reduce(function (a, k) { return a + cart[k] * PRICES[k]; }, 0); }
   function shipping() { var s = subtotal(); return s === 0 || s >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FEE; }
-  function total() { return subtotal() + shipping(); }
+  function discount() { return coupon ? coupon.discount : 0; }
+  function total() { return Math.round((subtotal() - discount() + shipping()) * 100) / 100; }
 
   function setQty(slug, q) {
     q = Math.max(0, Math.min(MAX_QTY, q));
     if (q === 0) delete cart[slug]; else cart[slug] = q;
     save(KEY, cart);
     sync();
+    if (coupon) requote();
   }
   function add(slug, n) {
     var before = cart[slug] || 0;
@@ -178,6 +181,7 @@
         '<div class="ship-meter__txt">' + (away > 0 ? 'Add <b>' + inr(away) + '</b> more for free delivery' : '<b>Free delivery</b> unlocked') + '</div>' +
         '<div class="ship-meter__bar"><span style="width:' + pct + '%"></span></div></div>' +
       '<dl class="totals"><div><dt>Subtotal</dt><dd>' + inr(sub) + '</dd></div>' +
+      (coupon ? '<div style="color:#3F7A3A"><dt>Coupon ' + esc(coupon.code) + '</dt><dd>\u2212' + inr(coupon.discount) + '</dd></div>' : '') +
       '<div><dt>Delivery</dt><dd>' + (sh ? inr(sh) : 'Free') + '</dd></div>' +
       '<div class="totals__grand"><dt>Total</dt><dd>' + inr(total()) + '</dd></div></dl>' +
       '<div class="gst-note">Prices include GST</div>';
@@ -228,9 +232,9 @@
       bodyEl.innerHTML = '<div class="cdone"><div class="cdone__tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
         '<div class="cdone__title">Your teas are on their way to being packed.</div>' +
         '<div class="cdone__ref">Order number <b>' + esc(o.order_ref || '') + '</b></div>' +
-        '<p>We\u2019ll send delivery updates to <b>' + esc(o.email || '') + '</b> and <b>+91 ' + esc(o.phone || '') + '</b>. Keep your order number handy if you need to reach us.</p>' +
+        '<p>We’ll send delivery updates to <b>' + esc(o.email || '') + '</b> and <b>+91 ' + esc(o.phone || '') + '</b>. Keep your order number handy if you need to reach us.</p>' +
         (o.invoice_url ? '<a class="cbtn cbtn--gold" href="' + esc(o.invoice_url) + '" target="_blank" rel="noopener">View / download GST invoice</a>' : '') +
-        (o.pending ? '<div class="soon"><b>Still confirming with the bank.</b> Your payment went through on your side. Please don\u2019t pay again; we\u2019ll confirm shortly.</div>' : '') +
+        (o.pending ? '<div class="soon"><b>Still confirming with the bank.</b> Your payment went through on your side. Please don’t pay again; we’ll confirm shortly.</div>' : '') +
         '</div>';
       footEl.innerHTML = '<button type="button" class="cbtn cbtn--primary cbtn--block" data-browse>Back to the teas</button>' +
         '<a class="cfoot-note cfoot-link" href="https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent('Hi openroots, a question about my order ' + (o.order_ref || '')) + '" target="_blank" rel="noopener">Questions? Chat with us on WhatsApp</a>';
@@ -267,9 +271,9 @@
           '<div class="fld-row fld-row--3">' + field('pin', 'PIN code', 'type="text" inputmode="numeric" autocomplete="postal-code" maxlength="6" placeholder="6 digits" required') +
           field('city', 'City', 'type="text" autocomplete="address-level2" required') +
           field('state', 'State', 'autocomplete="address-level1" required', 'select') + '</div>' +
-        '</fieldset><label class="chk"><input type="checkbox" id="f-wa"' + (details.wa === false ? '' : ' checked') + '> Send my order updates on WhatsApp</label>' +
+        '</fieldset>' + couponHTML() + '<label class="chk"><input type="checkbox" id="f-wa"' + (details.wa === false ? '' : ' checked') + '> Send my order updates on WhatsApp</label>' +
           '<label class="chk"><input type="checkbox" id="f-news"' + (details.news ? ' checked' : '') + '> Send me news about new blends (optional)</label></form>';
-      footEl.innerHTML = '<dl class="totals totals--slim"><div class="totals__grand"><dt>Total</dt><dd>' + inr(total()) + '</dd></div></dl>' +
+      footEl.innerHTML = '<dl class="totals totals--slim" id="d-totals">' + slimTotals() + '</dl>' +
         '<button type="submit" form="cform" class="cbtn cbtn--primary cbtn--block">Review order</button>';
       wireForm();
     }
@@ -284,19 +288,77 @@
         '<div class="rv-block"><div class="rv-head"><span>Your teas</span><button type="button" data-goto="cart">Edit</button></div>' + itemsHTML(true) + '</div>' +
         '<div class="rv-block">' + summaryRows() + '</div>';
       if (payCfg === undefined) {
-        footEl.innerHTML = '<button type="button" class="cbtn cbtn--primary cbtn--block" disabled>Loading payment options\u2026</button>';
+        footEl.innerHTML = '<button type="button" class="cbtn cbtn--primary cbtn--block" disabled>Loading payment options…</button>';
         loadPayCfg().then(function () { if (step === 'review' && !root.hidden) render(); });
       } else if (payCfg && payCfg.payments_live) {
         footEl.innerHTML = (payError ? '<div class="pay-err" role="alert">' + esc(payError) + '</div>' : '') +
           (payCfg.mode === 'test' ? '<div class="test-badge">Test mode: no real money is charged</div>' : '') +
           '<button type="button" class="cbtn cbtn--primary cbtn--block" data-pay' + (paying ? ' disabled' : '') + '>' +
-            (paying ? 'Opening secure payment\u2026' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="currentColor" stroke-width="2"/></svg>Pay ' + inr(total()) + ' securely') + '</button>' +
+            (paying ? 'Opening secure payment…' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="currentColor" stroke-width="2"/></svg>Pay ' + inr(total()) + ' securely') + '</button>' +
           '<div class="cfoot-note">UPI, cards and net banking via Razorpay. <button type="button" class="linkish" data-wa-order>Or order on WhatsApp</button></div>';
       } else {
         footEl.innerHTML = '<div class="soon"><b>Online payment is launching soon.</b> Send your order to us on WhatsApp and we’ll confirm it and share payment details.</div>' +
           '<button type="button" class="cbtn cbtn--wa cbtn--block" data-wa-order><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.5 14.98L2 22l5.16-1.5A9.95 9.95 0 1 0 12.04 2Zm0 18.13a8.2 8.2 0 0 1-4.18-1.15l-.3-.18-3.06.89.9-2.98-.2-.31a8.18 8.18 0 1 1 6.84 3.73Z"/></svg>Place order on WhatsApp · ' + inr(total()) + '</button>';
       }
     }
+  }
+
+  function slimTotals() {
+    return (coupon ? '<div style="color:#3F7A3A"><dt>Coupon ' + esc(coupon.code) + '</dt><dd>\u2212' + inr(coupon.discount) + '</dd></div>' : '') +
+      '<div class="totals__grand"><dt>Total</dt><dd>' + inr(total()) + '</dd></div>';
+  }
+  function updateTotals() { var t = document.getElementById('d-totals'); if (t) t.innerHTML = slimTotals(); }
+
+  // ---- coupon code ----
+  function couponHTML() {
+    if (coupon) {
+      return '<div id="coupon-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#E7F0E2;color:#2F5A2A;border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:14px">' +
+        '<span><b style="letter-spacing:1px">' + esc(coupon.code) + '</b> applied: you save ' + inr(coupon.discount) + '</span>' +
+        '<button type="button" class="linkish" data-coupon-remove>Remove</button></div>';
+    }
+    return '<div class="fld" id="coupon-box"><label for="f-coupon">Coupon code (optional)</label>' +
+      '<div style="display:flex;gap:8px"><input id="f-coupon" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="Have a code?" value="' + esc(details.couponDraft || '') + '" style="text-transform:uppercase;flex:1;min-width:0"' + (couponErr ? ' aria-invalid="true"' : '') + '>' +
+      '<button type="button" class="cbtn cbtn--primary" style="height:48px;padding:0 18px;flex:none" data-coupon-apply' + (couponBusy ? ' disabled' : '') + '>' + (couponBusy ? 'Checking\u2026' : 'Apply') + '</button></div>' +
+      '<div class="fld__err" aria-live="polite">' + esc(couponErr) + '</div></div>';
+  }
+  function cartItems() { return Object.keys(cart).map(function (k) { return { id: k, qty: cart[k] }; }); }
+  function couponQuote(code) {
+    var em = document.getElementById('f-email'), ph = document.getElementById('f-phone');
+    return post('/api/orders/create', { dry_run: true, coupon: code, items: cartItems(),
+      customer: { email: (em ? em.value : details.email) || '', phone: (ph ? ph.value : details.phone) || '' } });
+  }
+  function applyCoupon() {
+    var el = document.getElementById('f-coupon');
+    var code = (el ? el.value : '').trim().toUpperCase().replace(/\s+/g, '');
+    details.couponDraft = code; save(DKEY, details);
+    if (!code) { couponErr = 'Enter a coupon code.'; refreshCoupon(); return; }
+    couponBusy = true; couponErr = ''; refreshCoupon();
+    couponQuote(code).then(function (q) {
+      couponBusy = false;
+      if (q.__status === 200 && q.coupon) { coupon = { code: q.coupon, discount: q.discount / 100 }; couponErr = ''; details.couponDraft = ''; save(DKEY, details); }
+      else couponErr = (q.errors && q.errors.coupon) || q.message || 'That code isn\u2019t valid.';
+      refreshCoupon(); updateTotals();
+    }).catch(function () { couponBusy = false; couponErr = 'Couldn\u2019t check that right now. Please try again.'; refreshCoupon(); });
+  }
+  function refreshCoupon() {
+    var box = document.getElementById('coupon-box'); if (!box) return;
+    var tmp = document.createElement('div'); tmp.innerHTML = couponHTML();
+    box.parentNode.replaceChild(tmp.firstChild, box);
+    var el = document.getElementById('f-coupon');
+    if (el) el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } });
+  }
+  // The cart changed after a coupon was applied: ask the server for the new discount.
+  var requoteTimer;
+  function requote() {
+    clearTimeout(requoteTimer);
+    requoteTimer = setTimeout(function () {
+      if (!coupon || !count()) return;
+      couponQuote(coupon.code).then(function (q) {
+        if (q.__status === 200 && q.coupon) coupon.discount = q.discount / 100;
+        else if (q.__status === 422) { couponErr = (q.errors && q.errors.coupon) || q.message || ''; coupon = null; }
+        if (!root.hidden) render();
+      }).catch(function () {});
+    }, 300);
   }
 
   // ---- checkout form validation ----
@@ -310,7 +372,7 @@
     city: function (v) { return v.trim().length >= 2 ? '' : 'Please enter your city.'; },
     state: function (v) { return v ? '' : 'Please choose your state.'; }
   };
-  var LATIN = /^[\x20-\x7E\u00C0-\u017F]*$/;
+  var LATIN = /^[\x20-\x7EÀ-ſ]*$/;
   function check(id, show) {
     var el = document.getElementById('f-' + id);
     var msg = RULES[id](el.value);
@@ -335,6 +397,7 @@
         if (el.closest('.fld').classList.contains('fld--bad')) check(id, true);
       });
     });
+    refreshCoupon();
     document.getElementById('f-news').addEventListener('change', function (e) { details.news = e.target.checked; save(DKEY, details); });
     document.getElementById('f-wa').addEventListener('change', function (e) { details.wa = e.target.checked; save(DKEY, details); });
     form.addEventListener('submit', function (e) {
@@ -354,7 +417,7 @@
     return {
       ref: 'OR-' + Date.now().toString(36).toUpperCase(),
       items: Object.keys(cart).map(function (k) { return { id: k, name: NAMES[k], qty: cart[k], price: PRICES[k] }; }),
-      subtotal: subtotal(), shipping: shipping(), total: total(),
+      subtotal: subtotal(), discount: discount(), coupon: coupon ? coupon.code : '', shipping: shipping(), total: total(),
       customer: { name: details.name, phone: details.phone, email: details.email, news: !!details.news, whatsapp: details.wa !== false },
       address: { line1: details.line1, line2: details.line2 || '', city: details.city, state: details.state, pin: details.pin }
     };
@@ -366,7 +429,9 @@
     function send(ref) {
       var lines = ['Hi openroots, I’d like to place an order' + (ref ? ' (' + ref + ')' : '') + ':', ''];
       o.items.forEach(function (i) { lines.push('• ' + i.name + ' x ' + i.qty + ' = ' + inr(i.qty * i.price)); });
-      lines.push('', 'Subtotal: ' + inr(o.subtotal), 'Delivery: ' + (o.shipping ? inr(o.shipping) : 'Free'), 'Total: ' + inr(o.total), '',
+      lines.push('', 'Subtotal: ' + inr(o.subtotal));
+      if (o.coupon) lines.push('Coupon ' + o.coupon + ': -' + inr(o.discount));
+      lines.push('Delivery: ' + (o.shipping ? inr(o.shipping) : 'Free'), 'Total: ' + inr(o.total), '',
         'Deliver to:', o.customer.name, o.address.line1 + (o.address.line2 ? ', ' + o.address.line2 : ''), o.address.city + ', ' + o.address.state + ' ' + o.address.pin,
         'Phone: +91 ' + o.customer.phone, 'Email: ' + o.customer.email);
       var url = 'https://wa.me/' + WA_NUMBER + '?text=' + encodeURIComponent(lines.join('\n'));
@@ -374,9 +439,10 @@
       else window.location.href = url;
     }
     // Save the order first, so the number in the message is the one in our system.
-    var payload = { channel: 'whatsapp', items: o.items.map(function (i) { return { id: i.id, qty: i.qty }; }), customer: o.customer, address: o.address };
+    var payload = { channel: 'whatsapp', items: o.items.map(function (i) { return { id: i.id, qty: i.qty }; }), customer: o.customer, address: o.address, coupon: o.coupon };
     post('/api/orders/create', payload).then(function (ord) {
       if (ord.__status === 201 && ord.order_ref) { send(ord.order_ref); return; }
+      if (ord.__status === 422 && ord.errors && ord.errors.coupon) { if (win) win.close(); coupon = null; couponErr = ord.errors.coupon; go('details'); return; }
       if (ord.__status === 422 && ord.errors) {
         var fieldErr = ['name', 'phone', 'email', 'line1', 'line2', 'city', 'state', 'pin'].filter(function (k) { return ord.errors[k]; });
         if (fieldErr.length) {
@@ -395,7 +461,14 @@
       payCfgPromise = fetch('/api/orders/config', { headers: { Accept: 'application/json' } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .catch(function () { return null; })
-        .then(function (c) { payCfg = c; return c; });
+        .then(function (c) {
+          payCfg = c;
+          // Delivery fee and free-delivery threshold come from the server, so the cart always matches what's charged.
+          if (c && c.shipping_fee_paise != null) SHIPPING_FEE = c.shipping_fee_paise / 100;
+          if (c && c.free_shipping_from_paise) FREE_SHIPPING_FROM = c.free_shipping_from_paise / 100;
+          if (!root.hidden) render(); sync();
+          return c;
+        });
     }
     return payCfgPromise;
   }
@@ -417,15 +490,16 @@
     if (paying) return;
     paying = true; payError = ''; render();
     var o = buildOrder();
-    var payload = { items: o.items.map(function (i) { return { id: i.id, qty: i.qty }; }), customer: o.customer, address: o.address };
+    var payload = { items: o.items.map(function (i) { return { id: i.id, qty: i.qty }; }), customer: o.customer, address: o.address, coupon: o.coupon };
     Promise.all([post('/api/orders/create', payload), loadCheckout()]).then(function (res) {
       var ord = res[0];
+      if (ord.__status === 422 && ord.errors && ord.errors.coupon) { paying = false; coupon = null; couponErr = ord.errors.coupon; go('details'); return; }
       if (ord.__status === 422 && ord.errors) {
         var fieldErr = ['name', 'phone', 'email', 'line1', 'line2', 'city', 'state', 'pin'].filter(function (k) { return ord.errors[k]; });
         if (fieldErr.length) { paying = false; go('details'); setTimeout(function () { fieldErr.forEach(function (k) { var el = document.getElementById('f-' + k); if (el) check(k, true); }); }, 50); return; }
         return payFail(ord.message || 'Please check your cart.');
       }
-      if (ord.__status !== 201 || !ord.razorpay_order_id) return payFail(ord.message || 'We couldn\u2019t start the payment. Please try again, or order on WhatsApp.');
+      if (ord.__status !== 201 || !ord.razorpay_order_id) return payFail(ord.message || 'We couldn’t start the payment. Please try again, or order on WhatsApp.');
       var rzp = new window.Razorpay({
         key: ord.key_id,
         order_id: ord.razorpay_order_id,
@@ -447,7 +521,7 @@
           finished = true; stopPolling();
           paying = true; payError = ''; render();
           post('/api/orders/verify', resp).then(function (v) {
-            lastOrder = { order_ref: ord.order_ref, email: o.customer.email, phone: o.customer.phone, pending: !v.ok, invoice_url: v.invoice_url || null };
+            lastOrder = { order_ref: ord.order_ref, email: o.customer.email, phone: o.customer.phone, pending: !v.ok, invoice_url: v.invoice_url || null }; coupon = null;
             paying = false;
             cart = {}; save(KEY, cart); sync();
             go('done');
@@ -461,7 +535,7 @@
       function finish(pending) {
         if (finished) return; finished = true; stopPolling();
         try { rzp.close(); } catch (e) {}
-        lastOrder = { order_ref: ord.order_ref, email: o.customer.email, phone: o.customer.phone, pending: !!pending, invoice_url: finishInvoice };
+        lastOrder = { order_ref: ord.order_ref, email: o.customer.email, phone: o.customer.phone, pending: !!pending, invoice_url: finishInvoice }; coupon = null;
         paying = false; cart = {}; save(KEY, cart); sync(); go('done');
       }
       function checkStatus() {
@@ -474,11 +548,11 @@
       // Safety net: while the payment window is open, check every 5 seconds whether Razorpay has the money.
       pollTimer = setInterval(function () { polls++; if (polls > 120) return stopPolling(); checkStatus(); }, 5000);
       rzp.on('payment.failed', function (r) {
-        var d = (r && r.error && r.error.description) || 'The payment didn\u2019t go through.';
+        var d = (r && r.error && r.error.description) || 'The payment didn’t go through.';
         lastFailure = d + ' No money was taken. You can try again.';
       });
       rzp.open();
-    }).catch(function () { payFail('We couldn\u2019t reach the payment service. Check your connection and try again, or order on WhatsApp.'); });
+    }).catch(function () { payFail('We couldn’t reach the payment service. Check your connection and try again, or order on WhatsApp.'); });
   }
 
   window.openroots = window.openroots || {};
@@ -486,8 +560,10 @@
 
   // ---- events ----
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-add],[data-inc],[data-dec],[data-remove],[data-open-cart],[data-cart-close],[data-cart-back],[data-goto],[data-browse],[data-wa-order],[data-pay]');
+    var t = e.target.closest('[data-add],[data-inc],[data-dec],[data-remove],[data-open-cart],[data-cart-close],[data-cart-back],[data-goto],[data-browse],[data-wa-order],[data-pay],[data-coupon-apply],[data-coupon-remove]');
     if (!t) return;
+    if (t.hasAttribute('data-coupon-apply')) { applyCoupon(); return; }
+    if (t.hasAttribute('data-coupon-remove')) { coupon = null; couponErr = ''; refreshCoupon(); updateTotals(); return; }
     if (t.hasAttribute('data-add')) { e.preventDefault(); add(t.getAttribute('data-add'), 1); return; }
     if (t.hasAttribute('data-inc')) { var a = t.getAttribute('data-inc'); setQty(a, (cart[a] || 0) + 1); return; }
     if (t.hasAttribute('data-dec')) { var b = t.getAttribute('data-dec'); setQty(b, (cart[b] || 0) - 1); return; }
@@ -516,4 +592,5 @@
   document.addEventListener('or:slots', refreshSlots);
   window.addEventListener('storage', function (e) { if (e.key === KEY) { cart = load(KEY, {}); sync(); } });
   sync();
+  loadPayCfg();
 } catch (err) { if (window.console) console.error('openroots module failed', err); } })();
