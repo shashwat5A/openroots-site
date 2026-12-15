@@ -1,7 +1,9 @@
 // GST tax invoices for paid orders (CGST Rules, Rule 46), with FSSAI number.
 // Prices on the site INCLUDE GST, so tax is worked out backwards from the price paid.
 // Same state as the seller (Delhi, code 07) = CGST + SGST. Any other state = IGST.
+// A coupon discount lowers the taxable value of the teas, shared across them in proportion to value.
 import { createHmac } from 'node:crypto';
+import { allocateDiscount } from './coupons.js';
 
 export const STATE_CODES = {
   'Jammu and Kashmir': '01', 'Himachal Pradesh': '02', 'Punjab': '03', 'Chandigarh': '04', 'Uttarakhand': '05', 'Haryana': '06',
@@ -52,6 +54,7 @@ function splitTax(tax, intra) {
   const cgst = Math.round(tax / 2);
   return { cgst, sgst: tax - cgst, igst: 0 };
 }
+const rupees = (p) => (p / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Builds every number on the invoice from the order. All amounts in paise.
 export function computeInvoice(order, items, sellerInfo = seller()) {
@@ -60,25 +63,29 @@ export function computeInvoice(order, items, sellerInfo = seller()) {
   const posCode = STATE_CODES[posState] || '';
   const intra = posCode === sellerInfo.state_code;
 
-  const lines = items.map((i) => {
-    const rate = Number(i.gst_rate ?? 5);
-    const gross = Number(i.unit_price_paise) * Number(i.quantity);
-    const taxable = Math.round((gross * 100) / (100 + rate));
+  const goods = items.map((i) => ({ i, rate: Number(i.gst_rate ?? 5), gross: Number(i.unit_price_paise) * Number(i.quantity) }));
+  const discount = Number(order.discount_paise || 0);
+  const shares = discount > 0 ? allocateDiscount(goods, discount) : goods.map(() => 0);
+  const lines = goods.map(({ i, rate, gross }, n) => {
+    const net = gross - shares[n];
+    const taxable = Math.round((net * 100) / (100 + rate));
+    let description = `${i.product_name} herbal infusion, ${i.weight_grams || 50}g pouch`;
+    if (shares[n]) description += ` (value Rs. ${rupees(gross)} less coupon ${order.coupon_code || ''} discount Rs. ${rupees(shares[n])})`;
     return {
-      description: `${i.product_name} herbal infusion, ${i.weight_grams || 50}g pouch`,
-      hsn: i.hsn_code || '2106', qty: Number(i.quantity), unit: 'NOS',
-      unit_price_incl: Number(i.unit_price_paise), rate, gross, taxable, ...splitTax(gross - taxable, intra),
+      description, hsn: i.hsn_code || '0902', qty: Number(i.quantity), unit: 'NOS',
+      unit_price_incl: Number(i.unit_price_paise), rate, list_value: gross, discount: shares[n],
+      gross: net, taxable, ...splitTax(net - taxable, intra),
     };
   });
   // Delivery is part of a composite supply, so it is taxed at the rate of the main goods (the highest-value line).
   if (Number(order.shipping_paise) > 0 && lines.length) {
-    const main = [...lines].sort((a, b) => b.gross - a.gross)[0];
+    const main = [...lines].sort((a, b) => b.list_value - a.list_value)[0];
     const gross = Number(order.shipping_paise);
     const taxable = Math.round((gross * 100) / (100 + main.rate));
-    lines.push({ description: 'Delivery charges', hsn: main.hsn, qty: 1, unit: 'NOS', unit_price_incl: gross, rate: main.rate, gross, taxable, ...splitTax(gross - taxable, intra) });
+    lines.push({ description: 'Delivery charges', hsn: main.hsn, qty: 1, unit: 'NOS', unit_price_incl: gross, rate: main.rate, list_value: gross, discount: 0, gross, taxable, ...splitTax(gross - taxable, intra) });
   }
   const sum = (k) => lines.reduce((s, l) => s + l[k], 0);
-  const totals = { taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), total: sum('gross') };
+  const totals = { taxable: sum('taxable'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), total: sum('gross'), discount: sum('discount') };
   if (totals.total !== Number(order.total_paise)) console.error('Invoice total does not match order total', { order: order.order_ref, invoice: totals.total, order_total: order.total_paise });
 
   return {
@@ -94,6 +101,7 @@ export function computeInvoice(order, items, sellerInfo = seller()) {
       name: addr.name || order.customer_name, phone: addr.phone || order.phone, email: order.email,
       line1: addr.line1, line2: addr.line2 || '', city: addr.city, state: posState, state_code: posCode, pin: addr.pin,
     },
+    coupon_code: order.coupon_code || null,
     lines, totals,
   };
 }
@@ -108,6 +116,7 @@ export async function issueInvoice(sql, orderId) {
   }
   const [order] = await sql`
     SELECT o.id, o.order_ref, o.created_at, o.paid_at, o.status, o.subtotal_paise, o.shipping_paise, o.total_paise, o.shipping_address,
+           o.discount_paise, o.coupon_code,
            c.name AS customer_name, c.email, c.phone,
            (SELECT p.method FROM payments p WHERE p.order_id = o.id AND p.status IN ('captured','authorized') ORDER BY p.created_at DESC LIMIT 1) AS method
     FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ${orderId}`;
