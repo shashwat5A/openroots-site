@@ -1,8 +1,11 @@
 // POST /api/orders/create  saves the order in Neon and opens a matching Razorpay order.
 // With { channel: 'whatsapp' } it only saves the order (no Razorpay) and returns its order number,
 // so the WhatsApp message carries the same number as the database, the invoice and the emails.
+// With { dry_run: true, items, coupon, customer: { email, phone } } it only checks a coupon and returns the discount.
+// A coupon's discount comes off the tea value; free delivery still depends on the tea value before the discount.
 import { getSql } from '../_lib/db.js';
 import { validateCheckout, shippingFor, newOrderRef, razorpay, razorpayKeys } from '../_lib/shop.js';
+import { checkCoupon, normaliseCode } from '../_lib/coupons.js';
 
 export function createHandler(getDb = getSql, rzp = razorpay) {
   return async function handler(req, res) {
@@ -12,6 +15,29 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
     let body = req.body;
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
     const viaWhatsApp = Boolean(body && body.channel === 'whatsapp');
+    const couponCode = normaliseCode(body && body.coupon).slice(0, 20);
+
+    // Coupon check only (the Apply button at checkout). Nothing is saved.
+    if (body && body.dry_run === true) {
+      try {
+        const sql = getDb();
+        const qty = new Map();
+        for (const it of Array.isArray(body.items) ? body.items.slice(0, 20) : []) {
+          const q = Number(it && it.qty);
+          if (it && typeof it.id === 'string' && Number.isInteger(q) && q > 0 && q <= 10) qty.set(it.id, (qty.get(it.id) || 0) + q);
+        }
+        if (!qty.size) return res.status(422).json({ message: 'Your cart is empty.', errors: { coupon: 'Your cart is empty.' } });
+        const products = await sql`SELECT id, price_paise FROM products WHERE active AND id = ANY(${[...qty.keys()]})`;
+        const subtotal = products.reduce((s, p) => s + Number(p.price_paise) * qty.get(p.id), 0);
+        const c = body.customer || {};
+        const r = await checkCoupon(sql, { code: couponCode, email: c.email, phone: c.phone, subtotal });
+        if (!r.ok) return res.status(422).json({ message: r.error, errors: { coupon: r.error } });
+        return res.status(200).json({ coupon: r.code, discount: r.discount, subtotal });
+      } catch (err) {
+        console.error('coupon check failed', err);
+        return res.status(500).json({ message: 'Couldn’t check that code right now.', errors: { coupon: 'Couldn’t check that code right now. Please try again.' } });
+      }
+    }
 
     const { live, keyId, mode } = razorpayKeys();
     if (!viaWhatsApp && !live) return res.status(503).json({ message: 'Online payment isn’t switched on yet.' });
@@ -33,8 +59,14 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
         return { product_id: p.id, product_name: p.name, unit_price: Number(p.price_paise), qty: i.qty };
       });
       const subtotal = lines.reduce((s, l) => s + l.unit_price * l.qty, 0);
+      let discount = 0, appliedCode = null;
+      if (couponCode) {
+        const r = await checkCoupon(sql, { code: couponCode, email: data.customer.email, phone: data.customer.phone, subtotal });
+        if (!r.ok) return res.status(422).json({ message: r.error, errors: { coupon: r.error } });
+        discount = r.discount; appliedCode = r.code;
+      }
       const shipping = shippingFor(subtotal);
-      const total = subtotal + shipping;
+      const total = subtotal - discount + shipping;
       const orderRef = newOrderRef();
       const shippingAddress = { name: data.customer.name, phone: data.customer.phone, ...data.address };
       const channel = viaWhatsApp ? 'whatsapp' : 'website';
@@ -53,8 +85,8 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
           SELECT id, ${data.address.line1}, ${data.address.line2 || null}, ${data.address.city}, ${data.address.state}, ${data.address.pin} FROM c
           RETURNING id, customer_id
         ), o AS (
-          INSERT INTO orders (order_ref, customer_id, address_id, shipping_address, subtotal_paise, shipping_paise, total_paise, order_channel)
-          SELECT ${orderRef}, a.customer_id, a.id, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${shipping}, ${total}, ${channel} FROM a
+          INSERT INTO orders (order_ref, customer_id, address_id, shipping_address, subtotal_paise, shipping_paise, total_paise, order_channel, discount_paise, coupon_code)
+          SELECT ${orderRef}, a.customer_id, a.id, ${JSON.stringify(shippingAddress)}::jsonb, ${subtotal}, ${shipping}, ${total}, ${channel}, ${discount}, ${appliedCode} FROM a
           RETURNING id
         ), i AS (
           INSERT INTO order_items (order_id, product_id, product_name, unit_price_paise, quantity)
@@ -66,7 +98,7 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
 
       // WhatsApp order: saved as unpaid ('created'). Mark it paid when the money arrives.
       if (viaWhatsApp) {
-        return res.status(201).json({ order_ref: orderRef, channel: 'whatsapp', amount: total, currency: 'INR', subtotal, shipping });
+        return res.status(201).json({ order_ref: orderRef, channel: 'whatsapp', amount: total, currency: 'INR', subtotal, discount, coupon: appliedCode, shipping });
       }
 
       let rzpOrder;
@@ -85,7 +117,7 @@ export function createHandler(getDb = getSql, rzp = razorpay) {
         mode,
         amount: total,
         currency: 'INR',
-        subtotal, shipping,
+        subtotal, discount, coupon: appliedCode, shipping,
         prefill: { name: data.customer.name, email: data.customer.email, contact: '+91' + data.customer.phone },
       });
     } catch (err) {
