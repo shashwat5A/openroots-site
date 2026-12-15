@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pay for your order | openroots</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2E3D28">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--forest:#2E3D28;--deep:#223019;--cream:#F2E9D8;--card:#FBF7EF;--gold:#C9A24B;--soft:#6B6153;--muted:#9A8F80;--line:rgba(46,61,40,.12);--bad:#B4432D;--ok:#2F5A2A}
+*{box-sizing:border-box}html,body{margin:0;background:var(--cream);color:var(--forest);font-family:"Figtree",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--forest);color:var(--cream);padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top))}
+header a{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:26px;letter-spacing:-.045em;color:var(--cream);text-decoration:none}
+header sup{font-size:9px;font-family:"Figtree",sans-serif}
+main{max-width:480px;margin:0 auto;padding:28px 16px 60px}
+h1{font-family:"Baloo 2",sans-serif;font-weight:800;font-size:32px;line-height:1.1;letter-spacing:-.03em;margin:0 0 6px}
+.sub{color:var(--soft);font-size:15px;line-height:1.55;margin:0 0 20px}
+.card{background:var(--card);border-radius:22px;padding:20px;box-shadow:0 12px 40px -24px rgba(46,61,40,.35)}
+.ref{display:inline-block;font-size:13px;color:var(--muted);border:1px dashed #D9CBA6;border-radius:10px;padding:6px 10px;margin-bottom:14px}
+.ref b{color:var(--forest);letter-spacing:.06em}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:15px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row span:last-child{white-space:nowrap}.row small{display:block;color:var(--muted);font-size:12px}
+.tot{display:flex;justify-content:space-between;font-weight:800;font-size:19px;padding-top:12px}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;height:54px;border:none;border-radius:999px;background:var(--forest);color:var(--cream);font:700 17px "Figtree",sans-serif;cursor:pointer;margin-top:18px;text-decoration:none}
+.btn[disabled]{opacity:.6}.btn-gold{background:var(--gold);color:var(--deep)}
+.note{font-size:13px;color:var(--muted);text-align:center;margin-top:12px;line-height:1.5}
+.err{background:#FFF1EC;color:var(--bad);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:14px}
+.tick{width:64px;height:64px;border-radius:50%;background:var(--forest);color:var(--gold);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.center{text-align:center}.loading{color:var(--muted);padding:30px 0;text-align:center}
+.test{display:inline-block;background:#FFF4D6;color:#7A5A00;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-top:12px}
+a.link{color:var(--forest);font-weight:700}
+</style>
+</head>
+<body>
+<header><a href="/">openroots<sup>TM</sup></a></header>
+<main><div id="app" aria-live="polite"><div class="loading">Loading your order…</div></div></main>
+<script>
+(function () {
+  var app = document.getElementById('app');
+  var ref = (new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase();
+  var WA = '917889543491', order = null, busy = false, err = '', done = null, pollTimer = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function inr(p) { var n = p / 100; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function waLink(text) { return 'https://wa.me/' + WA + '?text=' + encodeURIComponent(text); }
+  function post(u, b) { return fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(b) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__status = r.status; return j; }); }); }
+ 
+  function render() {
+    if (done) {
+      app.innerHTML = '<div class="card center"><div class="tick"><svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
+        '<h1>Thank you' + (order && order.first_name ? ', ' + esc(order.first_name) : '') + '!</h1>' +
+        '<p class="sub">' + (done.pending ? 'Your payment went through on your side. We’re just confirming it with the bank, so please don’t pay again.' : 'Your payment for order <b>' + esc(ref) + '</b> is confirmed. We’ve emailed your GST invoice too.') + '</p>' +
+        (done.invoice_url ? '<a class="btn btn-gold" href="' + esc(done.invoice_url) + '" target="_blank" rel="noopener">View / download GST invoice</a>' : '') +
+        '<a class="btn" href="/">Back to the teas</a></div>';
+      return;
+    }
+    if (!order) return;
+    var rows = order.items.map(function (i) { return '<div class="row"><span>' + esc(i.name) + ' × ' + i.qty + '<small>50g pouch · ' + inr(i.price) + ' each</small></span><span>' + inr(i.price * i.qty) + '</span></div>'; }).join('');
+    var head = order.paid ? '<h1>Already paid</h1><p class="sub">Order <b>' + esc(ref) + '</b> is paid. Thank you!</p>'
+      : !order.payable ? '<h1>Order ' + esc(ref) + '</h1><p class="sub">This order can’t be paid online. Please message us on WhatsApp and we’ll sort it out.</p>'
+      : '<h1>Pay for your order</h1><p class="sub">Hi' + (order.first_name ? ' ' + esc(order.first_name) : '') + '! Here’s your openroots order. Pay securely by UPI, card or net banking.</p>';
+    app.innerHTML = head + '<div class="card"><div class="ref">Order number <b>' + esc(ref) + '</b></div>' + rows +
+      '<div class="row"><span>Delivery</span><span>' + (order.shipping ? inr(order.shipping) : 'Free') + '</span></div>' +
+      '<div class="tot"><span>Total</span><span>' + inr(order.total) + '</span></div>' +
+      (err ? '<div class="err" role="alert">' + esc(err) + '</div>' : '') +
+      (order.paid ? (order.invoice_url ? '<a class="btn btn-gold" href="' + esc(order.invoice_url) + '" target="_blank" rel="noopener">View / download GST invoice</a>' : '')
+        : order.payable ? '<button class="btn" id="pay"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Opening secure payment…' : 'Pay ' + inr(order.total) + ' securely') + '</button>' +
+          '<div class="note">Payments by Razorpay. Prefer cash? <a class="link" href="' + waLink('Hi openroots, I’d like to pay cash for order ' + ref) + '">Tell us on WhatsApp</a></div>' : '') +
+      (order.mode === 'test' ? '<div class="center"><span class="test">Test mode: no real money is charged</span></div>' : '') +
+      '</div>';
+    var b = document.getElementById('pay'); if (b) b.addEventListener('click', pay);
+  }
+ 
+  function loadCheckout() {
+    if (window.Razorpay) return Promise.resolve();
+    return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  }
+  function checkStatus() {
+    return fetch('/api/orders/status?ref=' + encodeURIComponent(ref), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (s) { if (s && s.paid) { finish({ invoice_url: s.invoice_url }); return true; } return false; }).catch(function () { return false; });
+  }
+  function finish(d) { if (done) return; done = d; if (pollTimer) clearInterval(pollTimer); render(); }
+  function pay() {
+    if (busy) return; busy = true; err = ''; render();
+    Promise.all([post('/api/orders/pay', { ref: ref }), loadCheckout()]).then(function (res) {
+      var o = res[0];
+      if (o.__status === 409 && o.paid) { busy = false; order.paid = true; order.invoice_url = o.invoice_url; render(); return; }
+      if (o.__status !== 201) { busy = false; err = o.message || 'We couldn’t start the payment. Please try again.'; render(); return; }
+      order.mode = o.mode;
+      var rzp = new window.Razorpay({
+        key: o.key_id, order_id: o.razorpay_order_id, amount: o.amount, currency: o.currency, name: 'openroots',
+        description: 'Order ' + ref, prefill: o.prefill, notes: { order_ref: ref }, theme: { color: '#2E3D28' },
+        handler: function (resp) {
+          post('/api/orders/verify', resp).then(function (v) { finish({ invoice_url: v.invoice_url || null, pending: !v.ok }); })
+            .catch(function () { finish({ pending: true }); });
+        },
+        modal: { ondismiss: function () { checkStatus().then(function (paid) { if (!paid) { busy = false; err = 'Payment not completed. You can try again whenever you’re ready.'; render(); } }); } }
+      });
+      rzp.on('payment.failed', function (r) { err = ((r && r.error && r.error.description) || 'The payment didn’t go through.') + ' No money was taken.'; });
+      pollTimer = setInterval(checkStatus, 5000);
+      rzp.open();
+    }).catch(function () { busy = false; err = 'We couldn’t reach the payment service. Check your connection and try again.'; render(); });
+  }
+ 
+  if (!/^OR-[A-Z0-9]{8}$/.test(ref)) { app.innerHTML = '<h1>Link not complete</h1><p class="sub">This payment link is missing the order number. Please check the link, or <a class="link" href="' + waLink('Hi openroots, my payment link isn’t working') + '">message us on WhatsApp</a>.</p>'; return; }
+  fetch('/api/orders/pay?ref=' + encodeURIComponent(ref), { headers: { Accept: 'application/json' } })
+    .then(function (r) { return r.json().then(function (j) { j.__status = r.status; return j; }); })
+    .then(function (j) {
+      if (j.__status !== 200) { app.innerHTML = '<h1>Order not found</h1><p class="sub">' + esc(j.message || 'We couldn’t find that order.') + '</p>'; return; }
+      order = j; render();
+    }).catch(function () { app.innerHTML = '<h1>Couldn’t load</h1><p class="sub">Check your connection and refresh the page.</p>'; });
+})();
+</script>
+</body>
+</html>
+ 
