@@ -66,8 +66,8 @@ input:focus,select:focus{border-color:var(--forest)}
   var STATES = ['Andaman and Nicobar Islands','Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chandigarh','Chhattisgarh','Dadra and Nagar Haveli and Daman and Diu','Delhi','Goa','Gujarat','Haryana','Himachal Pradesh','Jammu and Kashmir','Jharkhand','Karnataka','Kerala','Ladakh','Lakshadweep','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Puducherry','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal'];
   var METHOD_LABEL = { cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer' };
   var form = freshForm();
-  function freshForm() { return { name: '', phone: '', email: '', line1: '', line2: '', city: 'New Delhi', state: 'Delhi', pin: '', delivery: '0', qty: {}, paid: true, method: 'cash', reference: '', errors: {}, busy: false }; }
- 
+  function freshForm() { return { name: '', phone: '', email: '', line1: '', line2: '', city: 'New Delhi', state: 'Delhi', pin: '', delivery: '0', qty: {}, paid: true, method: 'cash', reference: '', coupon: '', applied: null, couponErr: '', errors: {}, busy: false }; }
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function inr(p) { var n = p / 100; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
   function when(d) { return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); }
@@ -81,7 +81,7 @@ input:focus,select:focus{border-color:var(--forest)}
     return fetch('/api/admin?action=' + action, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__status = r.status; return j; }); })
       .catch(function () { return { __status: 0, message: 'No connection. Check the internet and try again.' }; });
   }
- 
+
   // ---------- key gate ----------
   function gate(msg) {
     tabsEl.hidden = true; document.getElementById('lock').hidden = true;
@@ -107,7 +107,7 @@ input:focus,select:focus{border-color:var(--forest)}
       render();
     });
   }
- 
+
   // ---------- views ----------
   function itemsText(o) { return o.items.map(function (i) { return esc(i.name) + ' × ' + i.qty; }).join(', '); }
   function flashHTML() {
@@ -146,6 +146,7 @@ input:focus,select:focus{border-color:var(--forest)}
     var f = form, e = f.errors;
     var sub = products.reduce(function (s, p) { return s + (f.qty[p.id] || 0) * p.price; }, 0);
     var del = Math.round((parseFloat(f.delivery) || 0) * 100);
+    var disc = f.applied ? f.applied.discount : 0;
     function fld(id, lab, attrs) { return '<div class="f"><label for="n-' + id + '">' + lab + '</label><input id="n-' + id + '" data-f="' + id + '" value="' + esc(f[id]) + '" ' + (attrs || '') + '>' + (e[id] ? '<div class="err">' + esc(e[id]) + '</div>' : '') + '</div>'; }
     return '<h2>New order</h2><p class="sub">For orders taken in person or on a call. It goes into the system like a website order, with a proper GST invoice.</p>' + flashHTML() +
       '<div class="card"><label>Teas</label>' + products.map(function (p) {
@@ -159,9 +160,13 @@ input:focus,select:focus{border-color:var(--forest)}
         fld('delivery', 'Delivery charge in ₹ <span>(incl. GST; type any amount)</span>', 'inputmode="decimal"') +
         fld('line1', 'Address <span>(optional)</span>', '') + '<div class="two">' + fld('city', 'City', '') + '<div class="f"><label for="n-state">State <span>(for GST)</span></label><select id="n-state" data-f="state">' +
         STATES.map(function (s) { return '<option' + (s === f.state ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div></div>' + fld('pin', 'PIN code <span>(optional)</span>', 'inputmode="numeric" maxlength="6"') + '</div>' +
+      '<div class="card"><label>Coupon code <span>(optional)</span></label>' +
+        (f.applied ? '<div class="okbox" style="margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(f.applied.code) + '</b> applied: −' + inr(f.applied.discount) + '</span><button class="b x" data-act="coupon-remove">Remove</button></div>'
+          : '<div style="display:flex;gap:8px"><input data-f="coupon" value="' + esc(f.coupon) + '" style="text-transform:uppercase" autocapitalize="characters" placeholder="e.g. ROOTED10"><button class="b p" style="height:46px" data-act="coupon-apply">Apply</button></div>' +
+            (f.couponErr || e.coupon ? '<div class="err">' + esc(f.couponErr || e.coupon) + '</div>' : '')) + '</div>' +
       '<div class="card"><label>Payment</label><div class="chips"><button class="chip' + (f.paid ? ' on' : '') + '" data-act="paid" data-v="1">Paid now</button><button class="chip' + (!f.paid ? ' on' : '') + '" data-act="paid" data-v="0">Not paid yet</button></div>' +
         (f.paid ? '<div class="chips">' + Object.keys(METHOD_LABEL).map(function (k) { return '<button class="chip' + (f.method === k ? ' on' : '') + '" data-act="fmethod" data-m="' + k + '">' + METHOD_LABEL[k] + '</button>'; }).join('') + '</div>' + fld('reference', 'Reference <span>(optional)</span>', '') : '<p class="sub" style="margin:0">You’ll get a pay link to send them, and it waits under <b>Waiting</b> until paid.</p>') +
-        '<div class="sum"><span>Teas</span><span>' + inr(sub) + '</span></div><div class="sum"><span>Delivery</span><span id="s-del">' + (del ? inr(del) : 'Free') + '</span></div><div class="sum t"><span>Total</span><span id="s-tot">' + inr(sub + del) + '</span></div>' +
+        '<div class="sum"><span>Teas</span><span>' + inr(sub) + '</span></div>' + (disc ? '<div class="sum" style="color:var(--ok)"><span>Coupon ' + esc(f.applied.code) + '</span><span>−' + inr(disc) + '</span></div>' : '') + '<div class="sum"><span>Delivery</span><span id="s-del">' + (del ? inr(del) : 'Free') + '</span></div><div class="sum t"><span>Total</span><span id="s-tot">' + inr(sub - disc + del) + '</span></div>' +
         (f.err ? '<div class="alert" style="margin-top:10px">' + esc(f.err) + '</div>' : '') +
         '<button class="b p full" style="margin-top:12px" data-act="save"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving…' : f.paid ? 'Save, make invoice' : 'Save order') + '</button></div>';
   }
@@ -178,7 +183,7 @@ input:focus,select:focus{border-color:var(--forest)}
     Array.prototype.forEach.call(tabsEl.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
     app.innerHTML = tab === 'waiting' ? waitingView() : tab === 'new' ? newView() : recentView();
   }
- 
+
   // ---------- actions ----------
   tabsEl.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (!b) return; tab = b.getAttribute('data-tab'); flash = null; render(); if (tab !== 'new') refresh(); });
   document.getElementById('lock').addEventListener('click', function () { try { localStorage.removeItem(KEYNAME); } catch (e) {} key = ''; gate(''); });
@@ -186,7 +191,7 @@ input:focus,select:focus{border-color:var(--forest)}
   function updateTotals() {
     var sub = products.reduce(function (s, p) { return s + (form.qty[p.id] || 0) * p.price; }, 0), del = Math.round((parseFloat(form.delivery) || 0) * 100);
     var d = document.getElementById('s-del'), t = document.getElementById('s-tot');
-    if (d) d.textContent = del ? inr(del) : 'Free'; if (t) t.textContent = inr(sub + del);
+    if (d) d.textContent = del ? inr(del) : 'Free'; if (t) t.textContent = inr(sub - (form.applied ? form.applied.discount : 0) + del);
     Array.prototype.forEach.call(document.querySelectorAll('[data-act="delivery"]'), function (c) { c.classList.toggle('on', c.getAttribute('data-v') === form.delivery); });
   }
   app.addEventListener('change', function (e) { var k = e.target.getAttribute('data-f'); if (k) form[k] = e.target.value; });
@@ -212,7 +217,13 @@ input:focus,select:focus{border-color:var(--forest)}
       api('cancel', { order_ref: ref }).then(function () { refresh(); });
       return;
     }
-    if (act === 'inc' || act === 'dec') { var id = t.getAttribute('data-id'); form.qty[id] = Math.max(0, (form.qty[id] || 0) + (act === 'inc' ? 1 : -1)); render(); return; }
+    if (act === 'inc' || act === 'dec') {
+      var id = t.getAttribute('data-id'); form.qty[id] = Math.max(0, (form.qty[id] || 0) + (act === 'inc' ? 1 : -1));
+      if (form.applied) { form.coupon = form.applied.code; form.applied = null; applyCoupon(); } else render();
+      return;
+    }
+    if (act === 'coupon-apply') { applyCoupon(); return; }
+    if (act === 'coupon-remove') { form.applied = null; form.coupon = ''; form.couponErr = ''; render(); return; }
     if (act === 'delivery') { form.delivery = t.getAttribute('data-v'); render(); return; }
     if (act === 'paid') { form.paid = t.getAttribute('data-v') === '1'; render(); return; }
     if (act === 'fmethod') { form.method = t.getAttribute('data-m'); render(); return; }
@@ -220,17 +231,27 @@ input:focus,select:focus{border-color:var(--forest)}
       var f = form; f.busy = true; f.err = ''; f.errors = {}; render();
       var items = Object.keys(f.qty).filter(function (k) { return f.qty[k] > 0; }).map(function (k) { return { id: k, qty: f.qty[k] }; });
       api('new-order', { customer: { name: f.name, phone: f.phone, email: f.email }, address: { line1: f.line1, line2: f.line2, city: f.city, state: f.state, pin: f.pin },
-        items: items, delivery_paise: Math.round((parseFloat(f.delivery) || 0) * 100), paid: f.paid, method: f.method, reference: f.reference }).then(function (r) {
+        items: items, coupon: form.applied ? form.applied.code : '', delivery_paise: Math.round((parseFloat(f.delivery) || 0) * 100), paid: f.paid, method: f.method, reference: f.reference }).then(function (r) {
         if (r.__status !== 201) { f.busy = false; f.errors = r.errors || {}; f.err = r.message || 'Couldn’t save.'; render(); return; }
         flash = { order_ref: r.order_ref, invoice_url: r.invoice_url, invoice_number: r.invoice_number, emailed: r.emailed, phone: r.phone, name: r.name, unpaid: r.unpaid, pay_link: r.pay_link, total: r.total };
         form = freshForm(); render(); window.scrollTo(0, 0); refresh();
       });
     }
   });
- 
+
+  function applyCoupon() {
+    var f = form, code = String(f.coupon || '').trim().toUpperCase();
+    if (!code) { f.couponErr = 'Type a code first.'; render(); return; }
+    var items = Object.keys(f.qty).filter(function (k) { return f.qty[k] > 0; }).map(function (k) { return { id: k, qty: f.qty[k] }; });
+    api('check-coupon', { coupon: code, items: items, customer: { email: f.email, phone: f.phone } }).then(function (r) {
+      if (r.__status === 200) { f.applied = { code: r.coupon, discount: r.discount }; f.couponErr = ''; }
+      else { f.applied = null; f.couponErr = (r.errors && r.errors.coupon) || r.message || 'That code isn’t valid.'; }
+      render();
+    });
+  }
+
   if (key) start(); else gate('');
 })();
 </script>
 </body>
 </html>
- 
